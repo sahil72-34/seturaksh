@@ -4,6 +4,8 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import type { ActivityLog, PortalUser, UserRole, UserStatus } from "./rbac";
 
+const initializedDbs = new WeakSet<DatabaseSync>();
+
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(password, salt, 64).toString("hex");
@@ -11,6 +13,10 @@ function hashPassword(password: string): string {
 }
 
 function verifyPassword(password: string, storedHash: string): boolean {
+  if (!storedHash || typeof storedHash !== "string") return false;
+  if (!storedHash.includes(":")) {
+    return password === storedHash;
+  }
   const [salt, key] = storedHash.split(":");
   if (!salt || !key) return false;
   const derived = crypto.scryptSync(password, salt, 64);
@@ -20,52 +26,54 @@ function verifyPassword(password: string, storedHash: string): boolean {
 }
 
 export function ensureRbacTables(db: DatabaseSync): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'subadmin' CHECK (role IN ('admin', 'subadmin')),
-      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'blocked')),
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
+  if (!initializedDbs.has(db)) {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'subadmin' CHECK (role IN ('admin', 'subadmin')),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'blocked')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
 
-    CREATE TABLE IF NOT EXISTS activity_logs (
-      id TEXT PRIMARY KEY,
-      user_email TEXT NOT NULL,
-      user_name TEXT NOT NULL,
-      user_role TEXT NOT NULL,
-      action TEXT NOT NULL,
-      target TEXT NOT NULL DEFAULT '',
-      details TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL
-    );
-  `);
+      CREATE TABLE IF NOT EXISTS activity_logs (
+        id TEXT PRIMARY KEY,
+        user_email TEXT NOT NULL,
+        user_name TEXT NOT NULL,
+        user_role TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target TEXT NOT NULL DEFAULT '',
+        details TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+    `);
+    initializedDbs.add(db);
+  }
+
+  // Always ensure the two default RBAC accounts exist if missing
+  const adminRow = db
+    .prepare("SELECT id, password_hash FROM users WHERE LOWER(email) = 'admin@portal.com' LIMIT 1")
+    .get() as { id: string; password_hash: string } | undefined;
+  const subAdminRow = db
+    .prepare("SELECT id, password_hash FROM users WHERE LOWER(email) = 'subadmin@portal.com' LIMIT 1")
+    .get() as { id: string; password_hash: string } | undefined;
 
   const now = new Date().toISOString();
-  const upsertDefault = (
-    id: string,
-    name: string,
-    email: string,
-    password: string,
-    role: UserRole
-  ) => {
-    const existing = db
-      .prepare("SELECT id FROM users WHERE LOWER(email) = ?")
-      .get(email.toLowerCase()) as { id: string } | undefined;
-    if (!existing) {
-      db.prepare(
-        `INSERT INTO users (id, name, email, password_hash, role, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`
-      ).run(id, name, email.toLowerCase(), hashPassword(password), role, now, now);
-    }
-  };
-
-  // Seed default Admin & Sub-Admin credentials
-  upsertDefault("usr_admin_default", "Portal Admin", "admin@portal.com", "Admin@2026", "admin");
-  upsertDefault("usr_subadmin_default", "Staff Sub-Admin", "subadmin@portal.com", "Staff@2026", "subadmin");
+  if (!adminRow) {
+    db.prepare(
+      `INSERT OR IGNORE INTO users (id, name, email, password_hash, role, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'admin', 'active', ?, ?)`
+    ).run("usr_admin_default", "Portal Admin", "admin@portal.com", hashPassword("Admin@2026"), now, now);
+  }
+  if (!subAdminRow) {
+    db.prepare(
+      `INSERT OR IGNORE INTO users (id, name, email, password_hash, role, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'subadmin', 'active', ?, ?)`
+    ).run("usr_subadmin_default", "Staff Sub-Admin", "subadmin@portal.com", hashPassword("Staff@2026"), now, now);
+  }
 }
 
 export function logActivity(
@@ -134,14 +142,18 @@ export function authenticateUser(
     updated_at: row.updated_at,
   };
 
-  logActivity(db, {
-    user_email: safeUser.email,
-    user_name: safeUser.name,
-    user_role: safeUser.role,
-    action: "LOGIN",
-    target: "Portal Session",
-    details: `Signed in as ${safeUser.role.toUpperCase()}`,
-  });
+  try {
+    logActivity(db, {
+      user_email: safeUser.email,
+      user_name: safeUser.name,
+      user_role: safeUser.role,
+      action: "LOGIN",
+      target: "Portal Session",
+      details: `Signed in as ${safeUser.role.toUpperCase()}`,
+    });
+  } catch {
+    // Non-fatal audit log failure
+  }
 
   return { ok: true, user: safeUser };
 }

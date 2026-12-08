@@ -272,34 +272,94 @@ export default function LoginPage() {
             </form>
           )}
 
-          {/* Discreet One-Click Demo Fill Bar */}
+          {/* Demo Login Credentials & One-Click Demo Fill Bar */}
           <div className="pt-4 border-t border-white/10 space-y-2.5">
             <div className="flex items-center justify-between text-[11px] text-slate-400">
               <span className="inline-flex items-center gap-1 font-medium">
                 <Sparkles className="w-3 h-3 text-cyan-400" />
-                One-Click Demo Fill
+                Demo Login &amp; Password
               </span>
               <span className="text-[10px] text-slate-500">
                 Remove before production
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => fillDemoCredentials("admin")}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-amber-500/20 to-purple-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 transition-colors"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-                Fill Admin
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemoCredentials("subadmin")}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-400/40 text-cyan-200 hover:bg-cyan-500/30 transition-colors"
-              >
-                <User className="w-3.5 h-3.5 text-cyan-300" />
-                Fill Sub-Admin
-              </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 p-2.5 space-y-2">
+                <div className="text-[10.5px] leading-relaxed text-amber-100">
+                  <div className="font-bold text-amber-300 flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Admin Demo
+                  </div>
+                  <div className="font-mono text-[10px] text-slate-200 mt-0.5">
+                    admin@portal.com
+                  </div>
+                  <div className="font-mono text-[10px] text-amber-200">
+                    Pass: Admin@2026
+                  </div>
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => fillDemoCredentials("admin")}
+                    className="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 transition-colors"
+                  >
+                    Fill Admin
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={async () => {
+                      fillDemoCredentials("admin");
+                      setSubmitting(true);
+                      const res = await login("admin@portal.com", "Admin@2026");
+                      setSubmitting(false);
+                      if (!res.ok) setError(res.error);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-400 text-slate-950 hover:bg-amber-300 disabled:opacity-50 transition-colors"
+                  >
+                    Login
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-cyan-500/10 border border-cyan-400/30 p-2.5 space-y-2">
+                <div className="text-[10.5px] leading-relaxed text-cyan-100">
+                  <div className="font-bold text-cyan-300 flex items-center gap-1">
+                    <User className="w-3.5 h-3.5" />
+                    Sub-Admin Demo
+                  </div>
+                  <div className="font-mono text-[10px] text-slate-200 mt-0.5">
+                    subadmin@portal.com
+                  </div>
+                  <div className="font-mono text-[10px] text-cyan-200">
+                    Pass: Staff@2026
+                  </div>
+                </div>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => fillDemoCredentials("subadmin")}
+                    className="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 hover:bg-cyan-500/30 transition-colors"
+                  >
+                    Fill Sub-Admin
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={async () => {
+                      fillDemoCredentials("subadmin");
+                      setSubmitting(true);
+                      const res = await login("subadmin@portal.com", "Staff@2026");
+                      setSubmitting(false);
+                      if (!res.ok) setError(res.error);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-400 text-slate-950 hover:bg-cyan-300 disabled:opacity-50 transition-colors"
+                  >
+                    Login
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

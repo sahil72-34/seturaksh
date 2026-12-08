@@ -47,14 +47,18 @@ export async function POST(req: NextRequest) {
 
     if (action === "logout") {
       if (body.email) {
-        logActivity(db, {
-          user_email: String(body.email),
-          user_name: String(body.name || body.email),
-          user_role: String(body.role || "subadmin"),
-          action: "LOGOUT",
-          target: "Portal Session",
-          details: "Signed out cleanly",
-        });
+        try {
+          logActivity(db, {
+            user_email: String(body.email),
+            user_name: String(body.name || body.email),
+            user_role: String(body.role || "subadmin"),
+            action: "LOGOUT",
+            target: "Portal Session",
+            details: "Signed out cleanly",
+          });
+        } catch {
+          // Non-fatal
+        }
       }
       return NextResponse.json({ success: true });
     }
@@ -62,8 +66,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unknown auth action" }, { status: 400 });
   } catch (err) {
     console.error("Auth error:", err);
+    const detail = err instanceof Error ? err.message : "Authentication failed";
     return NextResponse.json(
-      { error: "Authentication failed" },
+      { error: `Authentication failed: ${detail}` },
       { status: 500 }
     );
   }

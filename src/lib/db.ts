@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -6,7 +7,35 @@ import { ensureAutoBackupScheduler } from "./auto-backup";
 import { ensureRbacTables } from "./rbac-db";
 import { todayISO, addDaysISO } from "./gst-utils";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+function resolveWritableDataDir(): string {
+  const localDir = path.join(process.cwd(), "data");
+  try {
+    if (!fs.existsSync(localDir)) {
+      fs.mkdirSync(localDir, { recursive: true });
+    }
+    const probe = path.join(localDir, ".write_test");
+    fs.writeFileSync(probe, "1");
+    fs.unlinkSync(probe);
+    return localDir;
+  } catch {
+    const tmpDir = path.join(os.tmpdir(), "seturaksh-crm-data");
+    if (!fs.existsSync(tmpDir)) {
+      fs.mkdirSync(tmpDir, { recursive: true });
+    }
+    const bundledDb = path.join(localDir, "gst_billing.db");
+    const tmpDb = path.join(tmpDir, "gst_billing.db");
+    if (fs.existsSync(bundledDb) && !fs.existsSync(tmpDb)) {
+      try {
+        fs.copyFileSync(bundledDb, tmpDb);
+      } catch {
+        // Ignore if bundled DB cannot be copied
+      }
+    }
+    return tmpDir;
+  }
+}
+
+const DATA_DIR = resolveWritableDataDir();
 export const DB_PATH = path.join(DATA_DIR, "gst_billing.db");
 
 declare global {
@@ -24,6 +53,7 @@ export function getDb(): DatabaseSync {
   }
 
   const db = new DatabaseSync(DB_PATH);
+  db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
 
